@@ -1,0 +1,10 @@
+build*/
+*.sav
+assets/*.wav
+assets/*.png
+assets/*.dds
+assets/*.ogg
+assets/*.mp3
+*.xex
+*.elf
+previews/

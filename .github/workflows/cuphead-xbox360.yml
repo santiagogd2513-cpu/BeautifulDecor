@@ -1,0 +1,52 @@
+name: Cuphead Xbox 360 menus
+on:
+  push:
+    branches: [codex/cuphead-xbox360-port]
+    paths: ['cuphead-xbox360/**', '.github/workflows/cuphead-xbox360.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S cuphead-xbox360 -B build-host && cmake --build build-host -j2 && ctest --test-dir build-host --output-on-failure
+      - run: build-host/preview previews
+      - uses: actions/upload-artifact@v4
+        with:
+          name: menu-previews
+          path: previews
+  xbox:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: xenosworks/xsdk
+          ref: 9e6de98f6b5d737bce0fecd2864edae94bdd2637
+          path: .deps/xsdk
+      - run: sudo apt-get update && sudo apt-get install -y build-essential bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev curl xz-utils patch python3 cmake ninja-build glslang-tools
+      - uses: actions/cache@v4
+        id: toolchain
+        with:
+          path: ~/xsdk-gcc
+          key: xsdk-ubuntu-9e6de98f-v1
+      - name: Build PowerPC toolchain
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        run: PREFIX="$HOME/xsdk-gcc" WORK="$RUNNER_TEMP/xsdk-work" JOBS=2 bash .deps/xsdk/tools/toolchain/build.sh
+      - name: Build SDK and Xbox executable
+        run: |
+          make -C .deps/xsdk -j2 build/libxsdk.a build/host/libxsc.so TOOLCHAIN="$HOME/xsdk-gcc/bin/powerpc-xsdk-elf-"
+          cmake -S cuphead-xbox360 -B build-xbox -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/.deps/xsdk/cmake/xsdk.cmake" -DXSDK_TOOLCHAIN="$HOME/xsdk-gcc" -DXSDK_GLSLANG=/usr/bin/glslangValidator -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-xbox -j2
+          mkdir -p package/assets
+          cp build-xbox/cuphead_menu.xex package/default.xex
+          cp cuphead-xbox360/README.md package/README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cuphead-Xbox360-Menus-Prototype
+          path: package
+          if-no-files-found: error
